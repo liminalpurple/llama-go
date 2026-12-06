@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	llama "github.com/liminalpurple/llama-go"
+	llama "github.com/networkinss/llama-go"
 )
 
 // DisplaySystemPrompt shows the system prompt in dimmed style.

@@ -33,7 +33,7 @@ import (
 	"strings"
 	"time"
 
-	llama "github.com/liminalpurple/llama-go"
+	llama "github.com/networkinss/llama-go"
 )
 
 var (

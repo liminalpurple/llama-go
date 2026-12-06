@@ -26,8 +26,8 @@ import (
 	"runtime"
 	"time"
 
-	llama "github.com/liminalpurple/llama-go"
-	"github.com/liminalpurple/llama-go/internal/exampleui"
+	llama "github.com/networkinss/llama-go"
+	"github.com/networkinss/llama-go/internal/exampleui"
 )
 
 var (

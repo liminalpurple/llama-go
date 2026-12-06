@@ -1,4 +1,4 @@
-module github.com/liminalpurple/llama-go
+module github.com/networkinss/llama-go
 
 go 1.27.4
 

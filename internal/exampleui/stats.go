@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	llama "github.com/liminalpurple/llama-go"
+	llama "github.com/networkinss/llama-go"
 )
 
 // DisplayModelStats renders model statistics with rainbow gradient colours and smart wrapping.

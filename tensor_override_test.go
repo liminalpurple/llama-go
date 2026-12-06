@@ -3,7 +3,7 @@ package llama_test
 import (
 	"os"
 
-	llama "github.com/liminalpurple/llama-go"
+	llama "github.com/networkinss/llama-go"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

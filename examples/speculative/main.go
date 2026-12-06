@@ -29,7 +29,7 @@ import (
 	"runtime"
 	"time"
 
-	llama "github.com/liminalpurple/llama-go"
+	llama "github.com/networkinss/llama-go"
 )
 
 func main() {
