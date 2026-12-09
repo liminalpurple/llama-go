@@ -9,6 +9,7 @@
 #include "llama.cpp/tools/mtmd/mtmd.h"
 #include "llama.cpp/tools/mtmd/mtmd-helper.h"
 #include "llama.cpp/tools/server/server-decision.h"
+#include "llama.cpp/src/llama-ext.h"  // staging API: llama_get_embeddings_pool_span
 // Use angle-bracket form so this resolves via -I paths in both modes:
 // dev (-I./llama.cpp/vendor → submodule) and consumer
 // (-I./cgo_headers/llama.cpp/thirdparty → vendored copy). The vendored copy
@@ -689,7 +690,8 @@ void* llama_wrapper_context_create(void* model, llama_wrapper_model_params param
         // need it enabled, unpooled except where the GGUF pools class scores
         const common_decision_type decision_type = model_wrapper->decision.type;
         if (decision_type == COMMON_DECISION_TYPE_LAYA || decision_type == COMMON_DECISION_TYPE_KEV ||
-            decision_type == COMMON_DECISION_TYPE_CLEF || decision_type == COMMON_DECISION_TYPE_LFM2_D1_OMNI ||
+            decision_type == COMMON_DECISION_TYPE_CLEF || decision_type == COMMON_DECISION_TYPE_CLEF_OMNI ||
+            decision_type == COMMON_DECISION_TYPE_LFM2_D1_OMNI ||
             decision_type == COMMON_DECISION_TYPE_VLLM_DECISION2 || decision_type == COMMON_DECISION_TYPE_MINICPM_OCR_JEV) {
             ctx_params.embeddings = true;
             ctx_params.pooling_type = decision_type == COMMON_DECISION_TYPE_MINICPM_OCR_JEV
@@ -1560,11 +1562,12 @@ static bool run_decision_task(llama_wrapper_context_t * w, const server_task & t
         }
         const bool is_label = std::find(decision.label_pos.begin(), decision.label_pos.end(), i) != decision.label_pos.end();
         const int idx = batch.add(prompt.tokens[i], prompt.pos_at(i), 0, need_embd || is_label || i == n_tokens - 1);
-        if (!decision.order.empty()) {
-            batch.tokens[idx].decision_order = decision.order[i];
+        if (!decision.span.empty() && decision.span[i] != 0) {
+            batch.tokens[idx].span = decision.span[i];
+            batch.tokens[idx].span_type = decision.span_types[decision.span[i] - 1];
         }
-        if (!decision.group.empty()) {
-            batch.tokens[idx].decision_group = decision.group[i];
+        if (!decision.attn_scope.empty()) {
+            batch.tokens[idx].attn_scope = decision.attn_scope[i];
         }
         i++;
     }
@@ -1611,9 +1614,12 @@ static bool run_decision_task(llama_wrapper_context_t * w, const server_task & t
             const int32_t i = pos - read_from;
             return i >= 0 && i < batch.size() ? llama_get_embeddings_ith(w->ctx, i) : nullptr;
         };
-        // joint head: the scores are the first rows
-        for (int32_t i = 0; i < decision.n_scores; i++) {
-            const float * embd = i < batch.size() ? llama_get_embeddings_ith(w->ctx, i) : nullptr;
+        // joint head: one score per option span
+        for (size_t i = 0; i < decision.span_types.size(); i++) {
+            if (decision.span_types[i] != LLAMA_POOL_SPAN_TYPE_DECISION_OPTION) {
+                continue;
+            }
+            const float * embd = llama_get_embeddings_pool_span(w->ctx, (int32_t)i + 1);
             if (!embd) {
                 g_last_error = "Failed to get embeddings";
                 return false;

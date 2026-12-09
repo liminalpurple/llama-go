@@ -323,10 +323,12 @@ vendor-headers cgo_headers/.vendored:
 	cd llama.cpp && find include ggml/include common \
 	  \( -name '*.h' -o -name '*.hpp' -o -name '*.inl' \) -print0 | \
 	  tar --null --files-from=- -cf - | tar -xf - -C ../cgo_headers/llama.cpp
-	# mtmd's public headers, for media input, and the server's decision
-	# headers, for decision models
+	# mtmd's public headers, for media input, the server's decision headers,
+	# for decision models, and the staging API those decision models read
+	# their scores through
 	cd llama.cpp && tar -cf - tools/mtmd/mtmd.h tools/mtmd/mtmd-helper.h \
-	  tools/server/server-decision.h tools/server/server-common.h tools/server/server-task.h | \
+	  tools/server/server-decision.h tools/server/server-common.h tools/server/server-task.h \
+	  src/llama-ext.h src/llama-arch.h | \
 	  tar -xf - -C ../cgo_headers/llama.cpp
 	cd llama.cpp/vendor && find . \
 	  \( -name '*.h' -o -name '*.hpp' -o -name '*.inl' \) -print0 | \
