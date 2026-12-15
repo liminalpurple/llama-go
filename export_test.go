@@ -21,3 +21,9 @@ func ParseChatOutput(m *Model, messages []ChatMessage, opts ChatOptions, chunks 
 // WithSyntheticAcceptance exposes withSyntheticAcceptance to the tests, which
 // use rates of 0 to reject every drafted token so each step rolls back
 var WithSyntheticAcceptance = withSyntheticAcceptance
+
+// SeqMax exposes seqMax to the tests, which check how many sequences
+// WithParallel gave a context
+func SeqMax(c *Context) int {
+	return c.seqMax()
+}

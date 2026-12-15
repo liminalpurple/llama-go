@@ -246,7 +246,7 @@ func WithFlashAttn(mode string) ContextOption {
 //   - Lower values: Less VRAM usage, slower batch processing, smaller max batch size
 //   - Higher values: More VRAM usage, faster batch processing, larger max batch size
 //
-// Default: 1 for generation contexts, 8 for embedding contexts (auto-set)
+// Default: 1 for generation contexts, 8 for embedding contexts (when WithParallel is not used)
 //
 // Examples:
 //
@@ -269,7 +269,7 @@ func WithParallel(n int) ContextOption {
 		if n < 1 {
 			n = 1
 		}
-		c.nParallel = n
+		c.nParallel = &n
 	}
 }
 
@@ -582,7 +582,7 @@ func (c *contextConfig) setErr(err error) {
 // - uBatchSize: 0 (matches batchSize)
 // - threads: runtime.NumCPU()
 // - threadsBatch: 0 (same as threads)
-// - nParallel: 1 (8 for embeddings)
+// - nParallel: nil (resolved to 8 for embeddings, 1 otherwise)
 // - f16Memory: false
 // - embeddings: false
 // - prefixCaching: true

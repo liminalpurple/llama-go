@@ -300,9 +300,13 @@ func (m *Model) NewContext(opts ...ContextOption) (*Context, error) {
 		return nil, config.err
 	}
 
-	// Auto-set nParallel for embeddings if not explicitly configured
-	if config.embeddings && config.nParallel == 1 {
-		config.nParallel = 8
+	// Embedding contexts default to 8 sequences for batch embeddings, unless
+	// WithParallel set a value
+	nParallel := 1
+	if config.nParallel != nil {
+		nParallel = *config.nParallel
+	} else if config.embeddings {
+		nParallel = 8
 	}
 
 	// Query model's native context if user didn't specify
@@ -371,7 +375,7 @@ func (m *Model) NewContext(opts ...ContextOption) (*Context, error) {
 		n_gpu_layers:       0, // Not used for context creation (model already loaded)
 		n_threads:          C.int(config.threads),
 		n_threads_batch:    C.int(config.threadsBatch),
-		n_parallel:         C.int(config.nParallel),
+		n_parallel:         C.int(nParallel),
 		f16_memory:         C.bool(config.f16Memory),
 		mlock:              false, // Not used for context creation
 		mmap:               false, // Not used for context creation

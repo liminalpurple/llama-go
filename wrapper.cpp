@@ -2205,6 +2205,16 @@ int llama_wrapper_get_cached_token_count(void* ctx) {
     return static_cast<int>(wrapper->cached.size());
 }
 
+int llama_wrapper_n_seq_max(void* ctx) {
+    if (!ctx) {
+        g_last_error = "Context cannot be null";
+        return -1;
+    }
+
+    auto wrapper = static_cast<llama_wrapper_context_t*>(ctx);
+    return static_cast<int>(llama_n_seq_max(wrapper->ctx));
+}
+
 // Get the chat template from model metadata
 // Returns nullptr if no template is available
 const char* llama_wrapper_get_chat_template(void* model) {

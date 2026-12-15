@@ -287,23 +287,34 @@ var _ = Describe("LoadModel", func() {
 				Skip("TEST_EMBEDDING_MODEL not set")
 			}
 
-			// Test with n_parallel=4 (lower than default 8 for embeddings)
 			model, err := llama.LoadModel(embeddingModelPath, llama.WithGPULayers(-1))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(model).NotTo(BeNil())
 			defer func() { Expect(model.Close()).To(Succeed()) }()
 
-			ctx, err := model.NewContext(llama.WithContext(2048), llama.WithEmbeddings())
-			Expect(err).NotTo(HaveOccurred())
-			defer func() { Expect(ctx.Close()).To(Succeed()) }()
+			// Embedding contexts default to 8 sequences, and an explicit value,
+			// including 1, is kept
+			for _, tc := range []struct {
+				opts []llama.ContextOption
+				want int
+			}{
+				{nil, 8},
+				{[]llama.ContextOption{llama.WithParallel(1)}, 1},
+				{[]llama.ContextOption{llama.WithParallel(4)}, 4},
+			} {
+				opts := append([]llama.ContextOption{llama.WithContext(2048), llama.WithEmbeddings()}, tc.opts...)
+				ctx, err := model.NewContext(opts...)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(llama.SeqMax(ctx)).To(Equal(tc.want))
 
-			// Verify parallel sequences work with batch embeddings
-			texts := []string{"Hello", "World", "Test", "Batch"}
-			embeddings, err := ctx.GetEmbeddingsBatch(texts)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(embeddings).To(HaveLen(4))
-			for _, emb := range embeddings {
-				Expect(emb).NotTo(BeEmpty())
+				// Batches larger than the sequence count still embed every input
+				embeddings, err := ctx.GetEmbeddingsBatch([]string{"Hello", "World", "Test", "Batch", "Five"})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(embeddings).To(HaveLen(5))
+				for _, emb := range embeddings {
+					Expect(emb).NotTo(BeEmpty())
+				}
+				Expect(ctx.Close()).To(Succeed())
 			}
 		})
 

@@ -11,7 +11,7 @@ type contextConfig struct {
 	uBatchSize    int // Physical micro-batch size; 0 means match batchSize
 	threads       int
 	threadsBatch  int
-	nParallel     int // Number of parallel sequences (for batch embeddings)
+	nParallel     *int // Number of parallel sequences; nil means 8 for embeddings, 1 otherwise
 	f16Memory     bool
 	embeddings    bool
 	prefixCaching bool // Enable KV cache prefix reuse (default: true)
@@ -103,7 +103,6 @@ var defaultContextConfig = contextConfig{
 	uBatchSize:    0, // 0 = match batchSize (set by wrapper)
 	threads:       runtime.NumCPU(),
 	threadsBatch:  0, // 0 means use same as threads (set in wrapper)
-	nParallel:     1, // 1 for generation, auto-set higher for embeddings
 	f16Memory:     false,
 	embeddings:    false,
 	prefixCaching: true,   // Enable by default for performance

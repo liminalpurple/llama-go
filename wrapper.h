@@ -191,6 +191,7 @@ int llama_wrapper_dry_max_seq_breakers(void);  // LLAMA_DRY_MAX_SEQ_BREAKERS
 const char* llama_wrapper_last_error();
 void llama_wrapper_clear_last_error();
 int llama_wrapper_get_cached_token_count(void* ctx);
+int llama_wrapper_n_seq_max(void* ctx);  // sequences the context was created with
 
 // Get model's native maximum context length
 int llama_wrapper_get_model_context_length(void* model);

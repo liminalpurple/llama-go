@@ -148,6 +148,18 @@ func (c *Context) GetCachedTokenCount() (int, error) {
 	return count, nil
 }
 
+// seqMax returns how many sequences the context was created with, so tests can
+// check the value WithParallel resolved to
+func (c *Context) seqMax() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	if c.closed {
+		return 0
+	}
+	return int(C.llama_wrapper_n_seq_max(c.contextPtr))
+}
+
 // GetEmbeddings computes embeddings for the given text.
 //
 // Embeddings are vector representations useful for semantic search, clustering,
