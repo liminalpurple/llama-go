@@ -158,6 +158,7 @@ jobs:
             libggml-cuda.a
             libmtmd.a
             libvendor-hash.a
+            libvendor-wuffs.a
             libserver-context.a
             libcpp-httplib.a
             wrapper.h

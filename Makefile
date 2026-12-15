@@ -218,7 +218,7 @@ endif
 # Note llama-common-base is a separate static archive that holds llama_build_*
 # symbols (build-info.cpp). In shared mode it gets folded into libllama-common.so,
 # but in static mode it must be linked separately.
-COMMON_STATIC_LIBS = build/common/libllama-common.a build/common/libllama-common-base.a build/src/libllama.a build/ggml/src/libggml.a build/ggml/src/libggml-base.a build/ggml/src/libggml-cpu.a build/tools/mtmd/libmtmd.a build/vendor/hash/libvendor-hash.a build/tools/server/libserver-context.a build/vendor/cpp-httplib/libcpp-httplib.a
+COMMON_STATIC_LIBS = build/common/libllama-common.a build/common/libllama-common-base.a build/src/libllama.a build/ggml/src/libggml.a build/ggml/src/libggml-base.a build/ggml/src/libggml-cpu.a build/tools/mtmd/libmtmd.a build/vendor/hash/libvendor-hash.a build/vendor/wuffs/libvendor-wuffs.a build/tools/server/libserver-context.a build/vendor/cpp-httplib/libcpp-httplib.a
 COMMON_SHARED_LIBS = build/bin/libllama-common.so build/bin/libllama.so build/bin/libggml.so build/bin/libggml-base.so build/bin/libggml-cpu.so build/bin/libmtmd.so build/tools/server/libserver-context.a
 COMMON_SHARED_BASENAMES = libllama-common.so libllama.so libggml.so libggml-base.so libggml-cpu.so libmtmd.so
 

@@ -320,6 +320,7 @@ struct llama_wrapper_context_t {
     prompt_input cached;  // Prompt currently held in memory for sequence 0
     mtmd_context* mtmd = nullptr;  // The model's multimodal projector, if loaded
     const server_decision_context* decision = nullptr;  // The model's decision context
+    uint32_t n_spans_max = 0;  // Most questions and options one joint decision prompt can hold
     // Recurrent, hybrid and sliding-window memory can't be trimmed to an
     // arbitrary position, so reuse restores a checkpoint saved before the last
     // prompt token instead
@@ -711,6 +712,7 @@ void* llama_wrapper_context_create(void* model, llama_wrapper_model_params param
         }
         ctx_wrapper->mtmd = model_wrapper->mtmd;
         ctx_wrapper->decision = &model_wrapper->decision;
+        ctx_wrapper->n_spans_max = llama_n_spans_max(ctx_wrapper->ctx);
 
         if (speculate) {
             ctx_wrapper->n_draft = std::min(n_draft, (int)llama_n_batch(ctx_wrapper->ctx) - 1);
@@ -1700,6 +1702,13 @@ char* llama_wrapper_decide(void* ctx, const char* request, const unsigned char* 
         if (decision.is_joint()) {
             server_task task(SERVER_TASK_TYPE_DECISION);
             decision.fill_task_joint(state, questions, files, w->mtmd, init_opt, task);
+            // As the server checks with n_spans_max, which depends on the
+            // context, so it's checked here rather than set on the model's
+            // shared decision context
+            if (w->n_spans_max > 0 && task.decision.span_types.size() > w->n_spans_max) {
+                throw std::invalid_argument(string_format("too many questions and options (%zu), the maximum is %u",
+                    task.decision.span_types.size(), w->n_spans_max));
+            }
             tasks.push_back(std::move(task));
         } else if (set_size > 0) {
             for (size_t i = 0; i < questions.size(); i += set_size) {
