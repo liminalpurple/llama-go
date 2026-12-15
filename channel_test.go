@@ -287,29 +287,36 @@ var _ = Describe("Model.GenerateChannel", func() {
 			ctxTimeout, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 			defer cancel()
 
+			// Without the timeout, this budget would keep the model generating
+			// for seconds, so the channel closing well within one shows the
+			// deadline stopped it, however fast the model generates
 			tokenCh, errCh := ctx.GenerateChannel(ctxTimeout, "Test",
-				llama.WithMaxTokens(1000))
+				llama.WithMaxTokens(2000))
 
-			tokenCount := 0
-			timeout := time.After(2 * time.Second)
+			closed := false
+			timeout := time.After(time.Second)
 
 		Loop:
 			for {
 				select {
 				case _, ok := <-tokenCh:
 					if !ok {
+						closed = true
 						break Loop
 					}
-					tokenCount++
 				case err := <-errCh:
 					Expect(err).NotTo(HaveOccurred())
 				case <-timeout:
+					// Drain until the budget runs out, so a deadline that
+					// didn't stop generation fails here instead of blocking
+					// Close on a full channel
+					for range tokenCh {
+					}
 					break Loop
 				}
 			}
 
-			// Should only generate a few tokens before timeout
-			Expect(tokenCount).To(BeNumerically("<", 50))
+			Expect(closed).To(BeTrue(), "generation should stop soon after the deadline")
 		})
 	})
 
