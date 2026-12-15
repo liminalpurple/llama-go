@@ -184,7 +184,7 @@ func (c *Context) GetEmbeddings(text string) ([]float32, error) {
 		return nil, fmt.Errorf("context was not created with WithEmbeddings")
 	}
 
-	nEmbd := int(C.llama_wrapper_model_n_embd_out(c.model.modelPtr))
+	nEmbd := int(C.llama_wrapper_embedding_width(c.contextPtr))
 	if nEmbd <= 0 {
 		return nil, fmt.Errorf("invalid embedding dimension: %d", nEmbd)
 	}
@@ -240,8 +240,9 @@ func (c *Context) GetEmbeddingsBatch(texts []string) ([][]float32, error) {
 		return nil, fmt.Errorf("no texts provided")
 	}
 
-	// Get the width of the model's output embeddings
-	nEmbd := int(C.llama_wrapper_model_n_embd_out(c.model.modelPtr))
+	// Get the width of one embedding: the model's output width, or its
+	// class count for a rank-pooled model
+	nEmbd := int(C.llama_wrapper_embedding_width(c.contextPtr))
 	if nEmbd <= 0 {
 		return nil, fmt.Errorf("invalid embedding dimension: %d", nEmbd)
 	}

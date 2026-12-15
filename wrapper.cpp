@@ -1498,6 +1498,15 @@ static bool add_media_embd(llama_wrapper_context_t * w, const mtmd_input_chunk *
     return true;
 }
 
+// Floats in one pooled output: a rank-pooled model gives n_cls_out scores
+// per sequence rather than an n_embd_out embedding
+static int pooled_width(const llama_wrapper_context_t * wrapper) {
+    if (llama_pooling_type(wrapper->ctx) == LLAMA_POOLING_TYPE_RANK) {
+        return (int)llama_model_n_cls_out(wrapper->model);
+    }
+    return llama_model_n_embd_out(wrapper->model);
+}
+
 // Run one decision task as llama-server does: decode its prompt with every
 // output it reads in one batch, then read its scores as send_decision does.
 // Sets g_last_error on failure.
@@ -1585,7 +1594,7 @@ static bool run_decision_task(llama_wrapper_context_t * w, const server_task & t
             g_last_error = "Failed to get the class scores";
             return false;
         }
-        scores.assign(embd, embd + n_embd_out);
+        scores.assign(embd, embd + pooled_width(w));
     } else if (!decision.labels.empty()) {
         // one score per output, the best of its labels, read at the last
         // token or at each packed question's answer position
@@ -1893,6 +1902,14 @@ void llama_wrapper_free_tokens(int* tokens) {
 }
 
 // A model without pooling gives an embedding per token, not one per text
+int llama_wrapper_embedding_width(void* ctx) {
+    if (!ctx) {
+        g_last_error = "Context cannot be null";
+        return -1;
+    }
+    return pooled_width(static_cast<llama_wrapper_context_t*>(ctx));
+}
+
 static bool check_pooling(const llama_wrapper_context_t * wrapper) {
     if (llama_pooling_type(wrapper->ctx) == LLAMA_POOLING_TYPE_NONE) {
         g_last_error = "Model has no pooling, so it can't produce one embedding per text";
@@ -1911,7 +1928,7 @@ int llama_wrapper_embeddings(void* ctx, const char* text, float* embeddings, int
     if (!check_pooling(wrapper)) {
         return -1;
     }
-    const int n_embd = llama_model_n_embd_out(wrapper->model);
+    const int n_embd = pooled_width(wrapper);
     if (max_embeddings < n_embd) {
         g_last_error = "Embedding buffer is smaller than the model's output width";
         return -1;
@@ -1965,7 +1982,7 @@ int llama_wrapper_embeddings_batch(void* ctx, const char** texts, int n_texts, f
     if (!check_pooling(wrapper)) {
         return -1;
     }
-    if (n_embd != llama_model_n_embd_out(wrapper->model)) {
+    if (n_embd != pooled_width(wrapper)) {
         g_last_error = "Embedding width doesn't match the model's output width";
         return -1;
     }
@@ -2091,7 +2108,7 @@ int llama_wrapper_embeddings_media_batch(void* ctx, const char** texts, int n_in
     if (!check_pooling(wrapper)) {
         return -1;
     }
-    if (n_embd != llama_model_n_embd_out(wrapper->model)) {
+    if (n_embd != pooled_width(wrapper)) {
         g_last_error = "Embedding width doesn't match the model's output width";
         return -1;
     }

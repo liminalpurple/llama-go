@@ -136,4 +136,65 @@ var _ = Describe("Media embeddings", Label("media"), func() {
 			Expect(err).To(MatchError("context was not created with WithEmbeddings"))
 		})
 	})
+
+	// A rank-pooled model (a reranker) gives each sequence its class scores,
+	// n_cls_out floats, not an n_embd_out embedding, and every embedding path
+	// must copy only those
+	Context("with a rank-pooled model", Ordered, func() {
+		var (
+			model *llama.Model
+			ctx   *llama.Context
+			red   = solidPNG(color.RGBA{255, 0, 0, 255})
+		)
+
+		BeforeAll(func() {
+			model = loadWithMMProj("TEST_RERANK_MODEL")
+			var err error
+			ctx, err = model.NewContext(llama.WithContext(4096), llama.WithBatch(4096), llama.WithEmbeddings())
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		AfterAll(func() {
+			if ctx != nil {
+				Expect(ctx.Close()).To(Succeed())
+			}
+			if model != nil {
+				Expect(model.Close()).To(Succeed())
+			}
+		})
+
+		// A few class scores, where the bug copied thousands of floats from
+		// past the end of them
+		expectScores := func(scores []float32) {
+			Expect(len(scores)).To(BeNumerically(">=", 1))
+			Expect(len(scores)).To(BeNumerically("<", 64))
+			for _, v := range scores {
+				Expect(math.IsNaN(float64(v)) || math.IsInf(float64(v), 0)).To(BeFalse())
+			}
+		}
+
+		It("should return only the class scores from every embedding path", Label("integration"), func() {
+			single, err := ctx.GetEmbeddings("a red square")
+			Expect(err).NotTo(HaveOccurred())
+			expectScores(single)
+
+			batch, err := ctx.GetEmbeddingsBatch([]string{"a red square", "a blue circle"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(batch).To(HaveLen(2))
+			for _, scores := range batch {
+				Expect(scores).To(HaveLen(len(single)))
+			}
+
+			media, err := ctx.GetEmbeddingsBatchWithMedia([]llama.EmbeddingInput{
+				{Text: "a red square"},
+				{Text: "an image", Media: [][]byte{red}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(media).To(HaveLen(2))
+			for _, scores := range media {
+				Expect(scores).To(HaveLen(len(single)))
+				expectScores(scores)
+			}
+		})
+	})
 })

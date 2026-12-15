@@ -161,7 +161,11 @@ void llama_wrapper_tokenize_alloc(void* ctx, const char* text, int** tokens, int
 // Free tokens allocated by llama_wrapper_tokenize_alloc
 void llama_wrapper_free_tokens(int* tokens);
 
-// Embeddings: embeddings must have space for llama_wrapper_model_n_embd_out floats.
+// Floats in one embedding from this context: n_cls_out scores for a rank-pooled model,
+// otherwise the model's n_embd_out. Returns -1 on error.
+int llama_wrapper_embedding_width(void* ctx);
+
+// Embeddings: embeddings must have space for llama_wrapper_embedding_width floats.
 // Returns the number of floats written, or -1 on error.
 int llama_wrapper_embeddings(void* ctx, const char* text, float* embeddings, int max_embeddings);
 
@@ -169,7 +173,7 @@ int llama_wrapper_embeddings(void* ctx, const char* text, float* embeddings, int
 // texts: array of text strings to embed
 // n_texts: number of texts in the array
 // embeddings: output buffer (must have space for n_texts * n_embd floats)
-// n_embd: output embedding width (llama_wrapper_model_n_embd_out)
+// n_embd: output embedding width (llama_wrapper_embedding_width)
 // Returns number of embeddings generated (should equal n_texts), or -1 on error
 int llama_wrapper_embeddings_batch(void* ctx, const char** texts, int n_texts, float* embeddings, int n_embd);
 

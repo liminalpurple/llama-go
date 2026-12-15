@@ -90,7 +90,7 @@ func (c *Context) GetEmbeddingsBatchWithMedia(inputs []EmbeddingInput) ([][]floa
 		return nil, fmt.Errorf("media embeddings need the model loaded with a multimodal projector (WithMMProj)")
 	}
 
-	nEmbd := int(C.llama_wrapper_model_n_embd_out(c.model.modelPtr))
+	nEmbd := int(C.llama_wrapper_embedding_width(c.contextPtr))
 	if nEmbd <= 0 {
 		return nil, fmt.Errorf("invalid embedding dimension: %d", nEmbd)
 	}
