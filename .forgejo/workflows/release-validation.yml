@@ -18,117 +18,83 @@ concurrency:
 
 env:
   REGISTRY: git.cisnt.uk
+  LIBRARY_PATH: ${{ github.workspace }}
+  C_INCLUDE_PATH: ${{ github.workspace }}
+  CMAKE_C_COMPILER_LAUNCHER: sccache
+  CMAKE_CXX_COMPILER_LAUNCHER: sccache
+  CMAKE_CUDA_COMPILER_LAUNCHER: sccache
+  SCCACHE_GHA_ENABLED: "true"
+  TEST_CHAT_MODEL: Qwen3-0.6B-Q8_0.gguf
+  TEST_EMBEDDING_MODEL: Qwen3-Embedding-0.6B-Q8_0.gguf
+  # Models with their sidecar files (MTP heads, mmproj-*.gguf projectors)
+  # kept beside them, as llama.cpp expects. Qwen3.5 0.8B is recurrent,
+  # with a built-in MTP head and a vision projector.
+  TEST_MTP_MODEL: Qwen3.5-0.8B/Qwen3.5-0.8B-Q8_0.gguf
+  TEST_VISION_MODEL: Qwen3.5-0.8B/Qwen3.5-0.8B-Q8_0.gguf
+  # A second chat model with sliding-window attention, an MTP head in a
+  # sidecar file and a projector that reads audio
+  TEST_GEMMA_MODEL: gemma-4-E2B-it/gemma-4-E2B-it-Q4_K_M.gguf
+  TEST_MTP_SIDECAR_MODEL: gemma-4-E2B-it/gemma-4-E2B-it-Q4_K_M.gguf
+  TEST_AUDIO_MODEL: gemma-4-E2B-it/gemma-4-E2B-it-Q4_K_M.gguf
+  # Decision models: three small ones that between them read answers from
+  # logits, an encoder and a pointer head, and vLLM D3, which sees well
+  # enough for its answers about images to be checked
+  TEST_DECISION_MODELS: decision-tinyopenjev/tinyopenjev-for-testing-Q8_0.gguf,decision-tinylaya/tinylaya-for-testing-Q8_0.gguf,Kev-0.8B/Kev-0.8B-Q8_0.gguf
+  TEST_DECISION_VISION_MODEL: vllm-d3-edge/vllm-d3-edge-Q8_0.gguf
+  # A tiny mixture-of-experts model, for placing expert tensors on chosen devices
+  TEST_MOE_MODEL: stories15M_MOE/stories15M_MOE-F16.gguf
+  # A multimodal embedding model, which also reads its input with
+  # non-causal attention and mean pooling, unlike Qwen3-Embedding
+  TEST_MEDIA_EMBEDDING_MODEL: embeddinggemma-2/embeddinggemma-2-Q8_0.gguf
+  LLAMA_LOG: error
 
 jobs:
-  test:
+  # One linkage at a time: both builds and every model test share one GPU,
+  # and side by side each runs slower and the GPU timing specs can flake.
+  # Forgejo doesn't honour a matrix's max-parallel, so the shared job waits
+  # for the static one with needs, and still runs if static fails.
+  test-static:
+    name: test (static)
     runs-on: ubuntu-latest
     container:
       image: git.cisnt.uk/morgan/llama-go:build-cuda
-    strategy:
-      fail-fast: false
-      # One linkage at a time: both builds and every model test share one GPU,
-      # and running them side by side makes each slower without finishing sooner
-      max-parallel: 1
-      matrix:
-        linkage: [static, shared]
-    env:
-      LIBRARY_PATH: ${{ github.workspace }}
-      C_INCLUDE_PATH: ${{ github.workspace }}
-      CMAKE_C_COMPILER_LAUNCHER: sccache
-      CMAKE_CXX_COMPILER_LAUNCHER: sccache
-      CMAKE_CUDA_COMPILER_LAUNCHER: sccache
-      SCCACHE_GHA_ENABLED: "true"
-      TEST_CHAT_MODEL: Qwen3-0.6B-Q8_0.gguf
-      TEST_EMBEDDING_MODEL: Qwen3-Embedding-0.6B-Q8_0.gguf
-      # Models with their sidecar files (MTP heads, mmproj-*.gguf projectors)
-      # kept beside them, as llama.cpp expects. Qwen3.5 0.8B is recurrent,
-      # with a built-in MTP head and a vision projector.
-      TEST_MTP_MODEL: Qwen3.5-0.8B/Qwen3.5-0.8B-Q8_0.gguf
-      TEST_VISION_MODEL: Qwen3.5-0.8B/Qwen3.5-0.8B-Q8_0.gguf
-      # A second chat model with sliding-window attention, an MTP head in a
-      # sidecar file and a projector that reads audio
-      TEST_GEMMA_MODEL: gemma-4-E2B-it/gemma-4-E2B-it-Q4_K_M.gguf
-      TEST_MTP_SIDECAR_MODEL: gemma-4-E2B-it/gemma-4-E2B-it-Q4_K_M.gguf
-      TEST_AUDIO_MODEL: gemma-4-E2B-it/gemma-4-E2B-it-Q4_K_M.gguf
-      # Decision models: three small ones that between them read answers from
-      # logits, an encoder and a pointer head, and vLLM D3, which sees well
-      # enough for its answers about images to be checked
-      TEST_DECISION_MODELS: decision-tinyopenjev/tinyopenjev-for-testing-Q8_0.gguf,decision-tinylaya/tinylaya-for-testing-Q8_0.gguf,Kev-0.8B/Kev-0.8B-Q8_0.gguf
-      TEST_DECISION_VISION_MODEL: vllm-d3-edge/vllm-d3-edge-Q8_0.gguf
-      # A tiny mixture-of-experts model, for placing expert tensors on chosen devices
-      TEST_MOE_MODEL: stories15M_MOE/stories15M_MOE-F16.gguf
-      # A multimodal embedding model, which also reads its input with
-      # non-causal attention and mean pooling, unlike Qwen3-Embedding
-      TEST_MEDIA_EMBEDDING_MODEL: embeddinggemma-2/embeddinggemma-2-Q8_0.gguf
-      LLAMA_LOG: error
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - name: Detect versions
-        id: versions
-        uses: https://git.cisnt.uk/actions/detect-versions@v1
-
-      - name: Test models
-        uses: ./.forgejo/actions/test-models
-
-      - name: Cache dependencies
-        uses: https://github.com/actions/cache@v6
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.versions.outputs.slug }}-${{ steps.versions.outputs.arch }}-${{ matrix.linkage }}-go-${{ hashFiles('llama.cpp/.git/HEAD', 'wrapper.cpp', 'wrapper.h', '**/go.sum') }}
-          restore-keys: |
-            ${{ steps.versions.outputs.slug }}-${{ steps.versions.outputs.arch }}-${{ matrix.linkage }}-go-
-
+      # Set up here rather than in release-test: variables an action exports
+      # from inside a composite action don't reach the composite's later
+      # steps, so sccache there would miss the cache service
       - name: Setup sccache
         uses: https://git.cisnt.uk/actions/sccache-action@v1
 
-      - name: Build library (linkage=${{ matrix.linkage }})
-        run: |
-          BUILD_TYPE=cublas CUDA_ARCHITECTURES=86 BUILD_LINKAGE=${{ matrix.linkage }} make libbinding.a
+      - name: Build and test
+        uses: ./.forgejo/actions/release-test
+        with:
+          linkage: static
 
-      - name: List built artefacts
-        run: |
-          echo "=== Workspace root ==="
-          ls -la *.a *.so 2>/dev/null || echo "no artefacts"
+  test-shared:
+    name: test (shared)
+    needs: test-static
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    container:
+      image: git.cisnt.uk/morgan/llama-go:build-cuda
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
-      - name: Compute Go build tags
-        id: tags
-        run: |
-          if [ "${{ matrix.linkage }}" = "shared" ]; then
-            echo "tags=cublas shared_lib" >> "$GITHUB_OUTPUT"
-          else
-            echo "tags=cublas" >> "$GITHUB_OUTPUT"
-          fi
+      # Set up here rather than in release-test: variables an action exports
+      # from inside a composite action don't reach the composite's later
+      # steps, so sccache there would miss the cache service
+      - name: Setup sccache
+        uses: https://git.cisnt.uk/actions/sccache-action@v1
 
-      - name: Run tests
-        run: |
-          go run github.com/onsi/ginkgo/v2/ginkgo -tags '${{ steps.tags.outputs.tags }}' --flake-attempts 3 -v ./...
-
-      # Repeat only the chat-model tests with Gemma 4, whose sliding-window
-      # memory and instruct behaviour differ from Qwen's
-      - name: Run tests with Gemma 4
-        env:
-          TEST_EMBEDDING_MODEL: ""
-          TEST_MTP_MODEL: ""
-          TEST_MTP_SIDECAR_MODEL: ""
-          TEST_VISION_MODEL: ""
-          TEST_AUDIO_MODEL: ""
-          TEST_DECISION_MODELS: ""
-          TEST_DECISION_VISION_MODEL: ""
-          TEST_MOE_MODEL: ""
-          TEST_MEDIA_EMBEDDING_MODEL: ""
-        run: |
-          TEST_CHAT_MODEL=$TEST_GEMMA_MODEL go run github.com/onsi/ginkgo/v2/ginkgo -tags '${{ steps.tags.outputs.tags }}' --flake-attempts 3 -v ./...
-
-      # Built into the workspace rather than run with go run, whose binary sits
-      # in a temporary directory: in shared mode it finds the .so files beside
-      # itself through -rpath $ORIGIN, as a real application would
-      - name: Run example
-        run: |
-          go build -tags '${{ steps.tags.outputs.tags }}' -o ./simple-example ./examples/simple
-          ./simple-example -m Qwen3-0.6B-Q8_0.gguf -p 'Hello world' -n 50
+      - name: Build and test
+        uses: ./.forgejo/actions/release-test
+        with:
+          linkage: shared
