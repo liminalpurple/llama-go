@@ -1,6 +1,6 @@
 module github.com/liminalpurple/llama-go
 
-go 1.27.5
+go 1.26.7
 
 require (
 	github.com/onsi/ginkgo/v2 v2.39.1
