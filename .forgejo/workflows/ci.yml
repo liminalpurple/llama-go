@@ -29,6 +29,7 @@ jobs:
   # The C++ and CUDA build is most of an hour from cold, and rarely changes, so
   # the finished libraries are cached and everything else starts from them
   libs:
+    name: Build Libraries
     runs-on: ubuntu-latest
     container:
       image: git.cisnt.uk/morgan/llama-go:build-cuda
@@ -124,6 +125,7 @@ jobs:
           retention-days: 1
 
   test:
+    name: Test on GPU
     needs: [libs]
     runs-on: ubuntu-latest
     container:
@@ -226,7 +228,7 @@ jobs:
   # and link with exactly that. No submodule, as importers don't get one, and no
   # model tests: those need the GPU, and the test job has it.
   minimum:
-    name: Build (minimum Go)
+    name: Build (Minimum Go)
     needs: [libs]
     runs-on: ubuntu-latest
     container:
@@ -259,6 +261,7 @@ jobs:
           go build -tags cublas -o /tmp/simple ./examples/simple
 
   libs-image:
+    name: Build & Push Libraries Image
     needs: [libs, test, minimum]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

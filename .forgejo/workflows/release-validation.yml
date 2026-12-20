@@ -52,7 +52,7 @@ jobs:
   # Forgejo doesn't honour a matrix's max-parallel, so the shared job waits
   # for the static one with needs, and still runs if static fails.
   test-static:
-    name: test (static)
+    name: Build & Test (Static)
     runs-on: ubuntu-latest
     container:
       image: git.cisnt.uk/morgan/llama-go:build-cuda
@@ -80,7 +80,7 @@ jobs:
           linkage: static
 
   test-shared:
-    name: test (shared)
+    name: Build & Test (Shared)
     needs: test-static
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
