@@ -14,9 +14,8 @@ on:
         default: '86'
         type: string
       go_version:
-        description: 'Go version'
+        description: 'Go version (defaults to the one in Dockerfile.cuda)'
         required: false
-        default: '1.27.5'
         type: string
   push:
     branches: [main]
@@ -51,4 +50,4 @@ jobs:
           build-args: |
             CUDA_VERSION=${{ github.event.inputs.cuda_version || '13.0.3' }}
             CUDA_ARCHITECTURES=${{ github.event.inputs.cuda_architectures || '86' }}
-            GO_VERSION=${{ github.event.inputs.go_version || '1.27.5' }}
+            ${{ github.event.inputs.go_version && format('GO_VERSION={0}', github.event.inputs.go_version) || '' }}

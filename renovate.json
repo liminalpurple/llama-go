@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "packageRules": [
+    {
+      "description": "New Go releases go straight onto main for the build image, which rebuilds it: that build is the test, and a failure leaves the old image in place. Major releases still get a pull request.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["golang-version"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "go build image",
+      "groupSlug": "go-build-image",
+      "automerge": true,
+      "automergeType": "branch",
+      "ignoreTests": true
+    }
+  ]
+}
