@@ -1,8 +1,8 @@
 # Pre-built llama-go static archives, packaged for COPY --from= use.
 #
 # This Dockerfile takes already-built artifacts from the build context (produced
-# by the CI test job, which runs `make libbinding.a` in static mode) and packs
-# them into a scratch image. No compilation happens here — the test job has
+# by the CI libs job, which runs `make libbinding.a` in static mode) and packs
+# them into a scratch image. No compilation happens here — the libs job has
 # already done it, and the same artifacts that passed the tests are what get
 # shipped.
 #

@@ -26,7 +26,105 @@ env:
   REGISTRY: git.cisnt.uk
 
 jobs:
+  # The C++ and CUDA build is most of an hour from cold, and rarely changes, so
+  # the finished libraries are cached and everything else starts from them
+  libs:
+    runs-on: ubuntu-latest
+    container:
+      image: git.cisnt.uk/morgan/llama-go:build-cuda
+    # Job-level, as github.workspace doesn't resolve reliably in the
+    # workflow's env, and sccache keys include C_INCLUDE_PATH
+    env:
+      LIBRARY_PATH: ${{ github.workspace }}
+      C_INCLUDE_PATH: ${{ github.workspace }}
+      BUILD_TYPE: cublas
+      CUDA_ARCHITECTURES: "86"
+      # Configure sccache for CMake builds
+      CMAKE_C_COMPILER_LAUNCHER: sccache
+      CMAKE_CXX_COMPILER_LAUNCHER: sccache
+      CMAKE_CUDA_COMPILER_LAUNCHER: sccache
+      # Enable GitHub Actions cache backend
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Verify vendored llama.cpp headers are up to date
+        run: |
+          make vendor-headers
+          if ! git diff --quiet -- cgo_headers; then
+            echo "::error::cgo_headers/ is out of sync with the llama.cpp submodule."
+            echo "Run 'make vendor-headers' and commit the result."
+            git diff --stat -- cgo_headers
+            exit 1
+          fi
+
+      # Everything that decides what the libraries contain. Go isn't part of
+      # it, so a new Go release doesn't rebuild them.
+      - name: Identify the library build
+        id: inputs
+        run: |
+          set -euo pipefail
+          {
+            git rev-parse HEAD:llama.cpp HEAD:wrapper.cpp HEAD:wrapper.h HEAD:Makefile
+            gcc --version | head -1
+            cmake --version | head -1
+            nvcc --version
+            echo "$BUILD_TYPE $CUDA_ARCHITECTURES"
+          } | tee /dev/stderr | sha256sum | awk '{ print "key=libs-" $1 }' >> "$GITHUB_OUTPUT"
+
+      # The ref keeps branches from saving over main's copy: the runner's cache
+      # clean-up keeps only the newest entry for a key, whichever branch wrote
+      # it. The fallback lets a branch use main's libraries.
+      - name: Restore libraries
+        id: cache
+        uses: https://github.com/actions/cache/restore@v6
+        with:
+          path: "*.a"
+          key: ${{ steps.inputs.outputs.key }}-${{ github.ref }}
+          restore-keys: ${{ steps.inputs.outputs.key }}-
+
+      - name: Setup sccache
+        if: steps.cache.outputs.cache-matched-key == ''
+        uses: https://git.cisnt.uk/actions/sccache-action@v1
+
+      - name: Build libraries
+        if: steps.cache.outputs.cache-matched-key == ''
+        run: make libbinding.a
+
+      - name: Save libraries
+        if: steps.cache.outputs.cache-matched-key == ''
+        uses: https://github.com/actions/cache/save@v6
+        with:
+          path: "*.a"
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Pass libraries to the other jobs
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: llama-go-static-libs
+          path: |
+            libbinding.a
+            libllama.a
+            libllama-common.a
+            libllama-common-base.a
+            libggml.a
+            libggml-base.a
+            libggml-cpu.a
+            libggml-cuda.a
+            libmtmd.a
+            libvendor-hash.a
+            libvendor-wuffs.a
+            libserver-context.a
+            libcpp-httplib.a
+            wrapper.h
+          if-no-files-found: error
+          retention-days: 1
+
   test:
+    needs: [libs]
     runs-on: ubuntu-latest
     container:
       image: git.cisnt.uk/morgan/llama-go:build-cuda
@@ -35,12 +133,6 @@ jobs:
       C_INCLUDE_PATH: ${{ github.workspace }}
       # No LD_LIBRARY_PATH needed: default BUILD_LINKAGE=static links everything in.
       # (Shared-mode opt-in handles runtime via -Wl,-rpath,$ORIGIN baked into the binary.)
-      # Configure sccache for CMake builds
-      CMAKE_C_COMPILER_LAUNCHER: sccache
-      CMAKE_CXX_COMPILER_LAUNCHER: sccache
-      CMAKE_CUDA_COMPILER_LAUNCHER: sccache
-      # Enable GitHub Actions cache backend
-      SCCACHE_GHA_ENABLED: "true"
       # Test models for integration tests
       TEST_CHAT_MODEL: Qwen3-0.6B-Q8_0.gguf
       TEST_EMBEDDING_MODEL: Qwen3-Embedding-0.6B-Q8_0.gguf
@@ -92,24 +184,12 @@ jobs:
             ${{ steps.versions.outputs.slug }}-${{ steps.versions.outputs.arch }}-go-${{ hashFiles('llama.cpp/.git/HEAD', 'wrapper.cpp', 'wrapper.h') }}
             ${{ steps.versions.outputs.slug }}-${{ steps.versions.outputs.arch }}-go-
 
-      - name: Setup sccache
-        uses: https://git.cisnt.uk/actions/sccache-action@v1
+      - name: Fetch libraries
+        uses: https://code.forgejo.org/forgejo/download-artifact@v4
+        with:
+          name: llama-go-static-libs
 
-      - name: Verify vendored llama.cpp headers are up to date
-        run: |
-          make vendor-headers
-          if ! git diff --quiet -- cgo_headers; then
-            echo "::error::cgo_headers/ is out of sync with the llama.cpp submodule."
-            echo "Run 'make vendor-headers' and commit the result."
-            git diff --stat -- cgo_headers
-            exit 1
-          fi
-
-      - name: Build library
-        run: |
-          BUILD_TYPE=cublas CUDA_ARCHITECTURES=86 make libbinding.a
-
-      - name: Debug - List built artifacts
+      - name: Debug - List libraries and GPU
         run: |
           echo "=== GPU Detection ==="
           nvidia-smi || echo "No GPU detected"
@@ -142,35 +222,49 @@ jobs:
         run: |
           go run -tags cublas ./examples/simple -m Qwen3-0.6B-Q8_0.gguf -p 'Hello world' -n 50
 
-      - name: Upload static artifacts for libs-image job
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: https://github.com/actions/upload-artifact@v3
+  # go.mod's version is a promise to anyone importing this module, so compile
+  # and link with exactly that. No submodule, as importers don't get one, and no
+  # model tests: those need the GPU, and the test job has it.
+  minimum:
+    name: Build (minimum Go)
+    needs: [libs]
+    runs-on: ubuntu-latest
+    container:
+      image: git.cisnt.uk/morgan/llama-go:build-cuda
+    env:
+      LIBRARY_PATH: ${{ github.workspace }}
+      C_INCLUDE_PATH: ${{ github.workspace }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Fetch libraries
+        uses: https://code.forgejo.org/forgejo/download-artifact@v4
         with:
           name: llama-go-static-libs
-          path: |
-            libbinding.a
-            libllama.a
-            libllama-common.a
-            libllama-common-base.a
-            libggml.a
-            libggml-base.a
-            libggml-cpu.a
-            libggml-cuda.a
-            libmtmd.a
-            libvendor-hash.a
-            libvendor-wuffs.a
-            libserver-context.a
-            libcpp-httplib.a
-            wrapper.h
-          retention-days: 1
+
+      - name: Vet
+        run: go vet -tags cublas ./...
+
+      # Links the test binary without running a single test
+      - name: Compile and link
+        run: |
+          go version
+          go test -tags cublas -run '^$' ./...
+          go build -tags cublas -o /tmp/simple ./examples/simple
 
   libs-image:
-    needs: [test]
+    needs: [libs, test, minimum]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifacts from test job
-        uses: https://github.com/actions/download-artifact@v3
+      - name: Download libraries
+        uses: https://code.forgejo.org/forgejo/download-artifact@v4
         with:
           name: llama-go-static-libs
           path: .
