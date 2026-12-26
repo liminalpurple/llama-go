@@ -3,8 +3,8 @@ module github.com/liminalpurple/llama-go
 go 1.26.7
 
 require (
-	github.com/onsi/ginkgo/v2 v2.40.2
-	github.com/onsi/gomega v1.47.4
+	github.com/onsi/ginkgo/v2 v2.40.3
+	github.com/onsi/gomega v1.47.5
 	golang.org/x/term v0.49.0
 )
 
